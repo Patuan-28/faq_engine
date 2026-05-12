@@ -1,0 +1,88 @@
+services:
+  mariadb:
+    image: mariadb:11.8
+    command: --innodb-buffer-pool-size=512M
+    container_name: faq_mariadb
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: faq_root
+      MYSQL_DATABASE: faq_db
+      MYSQL_USER: faq_user
+      MYSQL_PASSWORD: faq_pass
+    volumes:
+      - faq_db_data:/var/lib/mysql
+      - ./dbsql:/docker-entrypoint-initdb.d
+    networks:
+      - faq_backend
+    ports:
+      - "3308:3306"
+
+  php:
+    build: ./php
+    container_name: faq_php
+    restart: always
+    volumes:
+      - ./src:/var/www/html
+      - ./uploads:/var/www/html/uploads
+    networks:
+      - faq_backend
+    environment:
+      - BASE_URL=http://localhost:8070
+      - PHP_MEMORY_LIMIT=512M
+
+  nginx:
+    image: nginx:latest
+    container_name: faq_nginx
+    restart: always
+    ports:
+      - "8070:80"
+    volumes:
+      - ./src:/var/www/html
+      - ./uploads:/var/www/html/uploads
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - php
+    networks:
+      - faq_backend
+
+  ml:
+    build: ./ml
+    container_name: faq_ml
+    restart: always
+    volumes:
+      - ./ml:/app
+    environment:
+      - DB_HOST=mariadb
+      - DB_USER=faq_user
+      - DB_PASS=faq_pass
+      - DB_NAME=faq_db
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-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}
+    ports:
+      - "5000:5000"
+    networks:
+      - faq_backend
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: faq_phpmyadmin
+    restart: always
+    environment:
+      PMA_HOST: mariadb
+      PMA_USER: root
+      PMA_PASSWORD: faq_root
+      UPLOAD_LIMIT: 64M
+      MEMORY_LIMIT: 256M
+      MAX_EXECUTION_TIME: 300
+    ports:
+      - "8071:80"
+    depends_on:
+      - mariadb
+    networks:
+      - faq_backend
+
+volumes:
+  faq_db_data:
+
+networks:
+  faq_backend:
+    driver: bridge
